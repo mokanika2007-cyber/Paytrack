@@ -52,7 +52,7 @@ app.post('/login', async (req, res) => {
         const [rows] = await db.execute(
             `SELECT employee_id, employee_code, first_name,
              last_name, email, role, password_hash, is_active
-             FROM Employee WHERE email = ?`,
+             FROM employee WHERE email = ?`,
             [req.body.email]
         );
 
@@ -112,10 +112,10 @@ app.get('/dashboard', requireAuth, async (req, res) => {
 
             const [[summary]] = await db.query(`
                 SELECT
-                (SELECT COUNT(*) FROM Employee
+                (SELECT COUNT(*) FROM employee
                  WHERE is_active = 1) AS employees,
 
-                (SELECT COUNT(*) FROM Attendance
+                (SELECT COUNT(*) FROM attendance
                  WHERE attendance_date = CURDATE())
                  AS attendance_today,
 
@@ -123,7 +123,7 @@ app.get('/dashboard', requireAuth, async (req, res) => {
                  WHERE status = 'PENDING') AS pending_leaves,
 
                 (SELECT COALESCE(SUM(net_salary), 0)
-                 FROM Payroll
+                 FROM payroll
                  WHERE payroll_month =
                  DATE_FORMAT(CURDATE(), '%Y-%m-01'))
                  AS payroll_total
@@ -132,8 +132,8 @@ app.get('/dashboard', requireAuth, async (req, res) => {
             const [records] = await db.query(`
                 SELECT p.*, e.employee_code,
                 CONCAT(e.first_name, ' ', e.last_name) AS employee
-                FROM Payroll p
-                JOIN Employee e ON p.employee_id = e.employee_id
+                FROM payroll p
+                JOIN employee e ON p.employee_id = e.employee_id
                 ORDER BY p.payroll_month DESC, p.payroll_id DESC
                 LIMIT 8
             `);
@@ -145,7 +145,7 @@ app.get('/dashboard', requireAuth, async (req, res) => {
 
             const [[summary]] = await db.execute(`
                 SELECT
-                (SELECT COUNT(*) FROM Attendance
+                (SELECT COUNT(*) FROM attendance
                  WHERE employee_id = ?
                  AND MONTH(attendance_date) = MONTH(CURDATE())
                  AND YEAR(attendance_date) = YEAR(CURDATE())
@@ -156,14 +156,14 @@ app.get('/dashboard', requireAuth, async (req, res) => {
                  WHERE employee_id = ?
                  AND status = 'PENDING') AS pending_leaves,
 
-                (SELECT COALESCE(net_salary, 0) FROM Payroll
+                (SELECT COALESCE(net_salary, 0) FROM payroll
                  WHERE employee_id = ?
                  ORDER BY payroll_month DESC LIMIT 1)
                  AS latest_salary
             `, [user.id, user.id, user.id]);
 
             const [records] = await db.execute(`
-                SELECT * FROM Payroll
+                SELECT * FROM payroll
                 WHERE employee_id = ?
                 ORDER BY payroll_month DESC LIMIT 3
             `, [user.id]);
@@ -186,8 +186,8 @@ app.get('/employees', requireHR, async (req, res) => {
     try {
         const [employees] = await db.query(`
             SELECT e.*, s.basic_salary, s.allowances
-            FROM Employee e
-            LEFT JOIN Salary s
+            FROM employee e
+            LEFT JOIN salary s
             ON e.employee_id = s.employee_id
             ORDER BY e.employee_id
         `);
@@ -213,7 +213,7 @@ app.post('/employees', requireHR, async (req, res) => {
         );
 
         const [result] = await connection.execute(`
-            INSERT INTO Employee
+            INSERT INTO employee
             (employee_code, first_name, last_name, email,
              phone, department, designation, hire_date,
              role, password_hash)
@@ -232,7 +232,7 @@ app.post('/employees', requireHR, async (req, res) => {
         ]);
 
         await connection.execute(`
-            INSERT INTO Salary
+            INSERT INTO salary
             (employee_id, basic_salary, allowances,
              overtime_hourly_rate, tax_rate, effective_from)
             VALUES (?, ?, ?, ?, ?, CURDATE())
@@ -270,13 +270,13 @@ app.get('/attendance', requireAuth, async (req, res) => {
             ? await db.query(`
                 SELECT a.*, e.employee_code,
                 CONCAT(e.first_name, ' ', e.last_name) AS employee
-                FROM Attendance a
-                JOIN Employee e
+                FROM attendance a
+                JOIN employee e
                 ON a.employee_id = e.employee_id
                 ORDER BY a.attendance_date DESC LIMIT 300
             `)
             : await db.execute(`
-                SELECT * FROM Attendance
+                SELECT * FROM attendance
                 WHERE employee_id = ?
                 ORDER BY attendance_date DESC LIMIT 100
             `, [req.session.user.id]);
@@ -293,7 +293,7 @@ app.get('/attendance', requireAuth, async (req, res) => {
 app.post('/attendance', requireHR, async (req, res) => {
     try {
         await db.execute(`
-            INSERT INTO Attendance
+            INSERT INTO attendance
             (employee_id, attendance_date, check_in,
              check_out, status, remarks)
             VALUES (?, ?, ?, ?, ?, ?)
@@ -326,7 +326,7 @@ app.get('/leaves', requireAuth, async (req, res) => {
                 SELECT l.*, e.employee_code,
                 CONCAT(e.first_name, ' ', e.last_name) AS employee
                 FROM leave_record l
-                JOIN Employee e
+                JOIN employee e
                 ON l.employee_id = e.employee_id
                 ORDER BY l.applied_at DESC
             `)
@@ -408,13 +408,13 @@ app.get('/payroll', requireAuth, async (req, res) => {
             ? await db.query(`
                 SELECT p.*, e.employee_code,
                 CONCAT(e.first_name, ' ', e.last_name) AS employee
-                FROM Payroll p
-                JOIN Employee e
+                FROM payroll p
+                JOIN employee e
                 ON p.employee_id = e.employee_id
                 ORDER BY p.payroll_month DESC
             `)
             : await db.execute(`
-                SELECT * FROM Payroll
+                SELECT * FROM payroll
                 WHERE employee_id = ?
                 ORDER BY payroll_month DESC
             `, [req.session.user.id]);
@@ -474,8 +474,8 @@ app.get('/reports', requireHR, async (req, res) => {
             COALESCE(SUM(a.status = 'PRESENT'), 0) AS present_days,
             COALESCE(SUM(a.status = 'LATE'), 0) AS late_days,
             COALESCE(SUM(a.status = 'ABSENT'), 0) AS absent_days
-            FROM Employee e
-            LEFT JOIN Attendance a
+            FROM employee e
+            LEFT JOIN attendance a
             ON e.employee_id = a.employee_id
             AND DATE_FORMAT(a.attendance_date, '%Y-%m') = ?
             GROUP BY e.employee_id, e.employee_code,
@@ -489,7 +489,7 @@ app.get('/reports', requireHR, async (req, res) => {
             SUM(gross_salary) AS gross_expenditure,
             SUM(tax_deduction) AS tax_collected,
             SUM(net_salary) AS net_payable
-            FROM Payroll
+            FROM payroll
             WHERE DATE_FORMAT(payroll_month, '%Y-%m') = ?
             GROUP BY payroll_month
         `, [month]);
