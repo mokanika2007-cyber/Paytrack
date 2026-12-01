@@ -1,7 +1,7 @@
 
 require('dotenv').config();
 
-
+const express = require('express');
 const session = require('express-session');
 const bcrypt = require('bcryptjs');
 const path = require('path');
@@ -10,10 +10,15 @@ const db = require('./db');
 const { requireAuth, requireHR } = require('./middleware');
 
 const app = express();
+
+// Railway proxy configuration
 app.set('trust proxy', 1);
+
+// VIEW ENGINE
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 
+// MIDDLEWARE
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
@@ -42,11 +47,12 @@ app.get('/', (req, res) => {
     res.redirect(req.session.user ? '/dashboard' : '/login');
 });
 
-// LOGIN
+// LOGIN PAGE
 app.get('/login', (req, res) => {
     res.render('login', { error: null });
 });
 
+// LOGIN
 app.post('/login', async (req, res) => {
     try {
         const [rows] = await db.execute(
@@ -73,6 +79,8 @@ app.post('/login', async (req, res) => {
 
         req.session.regenerate((err) => {
             if (err) {
+                console.error('Session regenerate error:', err);
+
                 return res.status(500).render('error', {
                     message: 'Session error.'
                 });
@@ -86,10 +94,22 @@ app.post('/login', async (req, res) => {
                 role: user.role
             };
 
-            req.session.save(() => res.redirect('/dashboard'));
+            req.session.save((saveError) => {
+                if (saveError) {
+                    console.error('Session save error:', saveError);
+
+                    return res.status(500).render('error', {
+                        message: 'Could not save login session.'
+                    });
+                }
+
+                res.redirect('/dashboard');
+            });
         });
 
     } catch (error) {
+        console.error('Login error:', error);
+
         res.status(500).render('error', {
             message: error.message
         });
@@ -98,7 +118,14 @@ app.post('/login', async (req, res) => {
 
 // LOGOUT
 app.post('/logout', (req, res) => {
-    req.session.destroy(() => res.redirect('/login'));
+    req.session.destroy((err) => {
+        if (err) {
+            console.error('Logout error:', err);
+        }
+
+        res.clearCookie('connect.sid');
+        res.redirect('/login');
+    });
 });
 
 // DASHBOARD
@@ -109,7 +136,6 @@ app.get('/dashboard', requireAuth, async (req, res) => {
         let latest;
 
         if (user.role === 'HR_ADMIN') {
-
             const [[summary]] = await db.query(`
                 SELECT
                 (SELECT COUNT(*) FROM employee
@@ -142,7 +168,6 @@ app.get('/dashboard', requireAuth, async (req, res) => {
             latest = records;
 
         } else {
-
             const [[summary]] = await db.execute(`
                 SELECT
                 (SELECT COUNT(*) FROM attendance
@@ -175,6 +200,8 @@ app.get('/dashboard', requireAuth, async (req, res) => {
         res.render('dashboard', { stats, latest });
 
     } catch (error) {
+        console.error('Dashboard error:', error);
+
         res.status(500).render('error', {
             message: error.message
         });
@@ -195,12 +222,15 @@ app.get('/employees', requireHR, async (req, res) => {
         res.render('employees', { employees });
 
     } catch (error) {
+        console.error('Employees error:', error);
+
         res.status(500).render('error', {
             message: error.message
         });
     }
 });
 
+// ADD EMPLOYEE
 app.post('/employees', requireHR, async (req, res) => {
     let connection;
 
@@ -209,7 +239,8 @@ app.post('/employees', requireHR, async (req, res) => {
         await connection.beginTransaction();
 
         const passwordHash = await bcrypt.hash(
-            req.body.password || 'Employee@123', 10
+            req.body.password || 'Employee@123',
+            10
         );
 
         const [result] = await connection.execute(`
@@ -252,6 +283,8 @@ app.post('/employees', requireHR, async (req, res) => {
     } catch (error) {
         if (connection) await connection.rollback();
 
+        console.error('Add employee error:', error);
+
         res.status(400).render('error', {
             message: error.message
         });
@@ -284,12 +317,15 @@ app.get('/attendance', requireAuth, async (req, res) => {
         res.render('attendance', { rows, isHR });
 
     } catch (error) {
+        console.error('Attendance error:', error);
+
         res.status(500).render('error', {
             message: error.message
         });
     }
 });
 
+// ADD ATTENDANCE
 app.post('/attendance', requireHR, async (req, res) => {
     try {
         await db.execute(`
@@ -310,6 +346,8 @@ app.post('/attendance', requireHR, async (req, res) => {
         res.redirect('/attendance');
 
     } catch (error) {
+        console.error('Save attendance error:', error);
+
         res.status(400).render('error', {
             message: error.message
         });
@@ -339,12 +377,15 @@ app.get('/leaves', requireAuth, async (req, res) => {
         res.render('leaves', { rows, isHR });
 
     } catch (error) {
+        console.error('Leaves error:', error);
+
         res.status(500).render('error', {
             message: error.message
         });
     }
 });
 
+// APPLY FOR LEAVE
 app.post('/leaves', requireAuth, async (req, res) => {
     try {
         await db.execute(`
@@ -363,12 +404,15 @@ app.post('/leaves', requireAuth, async (req, res) => {
         res.redirect('/leaves');
 
     } catch (error) {
+        console.error('Apply leave error:', error);
+
         res.status(400).render('error', {
             message: error.message
         });
     }
 });
 
+// REVIEW LEAVE
 app.post('/leaves/:id/review', requireHR, async (req, res) => {
     try {
         const status = req.body.status;
@@ -393,6 +437,8 @@ app.post('/leaves/:id/review', requireHR, async (req, res) => {
         res.redirect('/leaves');
 
     } catch (error) {
+        console.error('Review leave error:', error);
+
         res.status(400).render('error', {
             message: error.message
         });
@@ -422,6 +468,8 @@ app.get('/payroll', requireAuth, async (req, res) => {
         res.render('payroll', { rows, isHR });
 
     } catch (error) {
+        console.error('Payroll error:', error);
+
         res.status(500).render('error', {
             message: error.message
         });
@@ -452,6 +500,8 @@ app.post('/payroll/generate', requireHR, async (req, res) => {
 
     } catch (error) {
         if (connection) await connection.rollback();
+
+        console.error('Payroll generation error:', error);
 
         res.status(400).render('error', {
             message: error.message
@@ -501,6 +551,8 @@ app.get('/reports', requireHR, async (req, res) => {
         });
 
     } catch (error) {
+        console.error('Reports error:', error);
+
         res.status(500).render('error', {
             message: error.message
         });
@@ -511,12 +563,15 @@ app.get('/reports', requireHR, async (req, res) => {
 app.get('/health', async (req, res) => {
     try {
         await db.query('SELECT 1');
+
         res.json({
             ok: true,
             database: 'connected'
         });
 
     } catch (error) {
+        console.error('Health check error:', error);
+
         res.status(500).json({
             ok: false,
             error: error.message
@@ -531,9 +586,22 @@ app.use((req, res) => {
     });
 });
 
+// GLOBAL ERROR HANDLER
+app.use((err, req, res, next) => {
+    console.error('Unhandled application error:', err);
+
+    if (res.headersSent) {
+        return next(err);
+    }
+
+    res.status(500).render('error', {
+        message: 'Something went wrong. Please try again.'
+    });
+});
+
 // START SERVER
 const PORT = process.env.PORT || 3000;
 
-app.listen(PORT, () => {
-    console.log(`Payroll & Attendance running at http://localhost:${PORT}`);
+app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Payroll & Attendance running on port ${PORT}`);
 });
