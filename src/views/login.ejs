@@ -1,0 +1,60 @@
+
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in | PayTrack</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+
+<body class="login-page">
+  <main class="login-card">
+
+    <div class="brand-mark">PT</div>
+
+    <p class="eyebrow">PAYROLL & ATTENDANCE</p>
+    <h1>Welcome back</h1>
+    <p class="muted">Sign in to your employee workspace.</p>
+
+    <% if (error) { %>
+      <div class="alert"><%= error %></div>
+    <% } %>
+
+    <form method="post" action="/login">
+
+      <label>
+        Email address
+        <input
+          type="email"
+          name="email"
+          required
+          placeholder="you@company.com"
+        >
+      </label>
+
+      <label>
+        Password
+        <input
+          type="password"
+          name="password"
+          required
+          placeholder="Enter password"
+        >
+      </label>
+
+      <button class="btn primary full" type="submit">
+        Sign in
+      </button>
+
+    </form>
+
+    <p class="hint">
+      Demo admin: aarav@company.com / Admin@123
+      <br>
+      Demo employee: moksha@company.com / Employee@123
+    </p>
+
+  </main>
+</body>
+</html>
