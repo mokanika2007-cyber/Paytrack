@@ -1,9 +1,6 @@
 
 require('dotenv').config();
 
-const app = express();
-
-app.set('trust proxy', 1);
 
 const session = require('express-session');
 const bcrypt = require('bcryptjs');
@@ -13,7 +10,7 @@ const db = require('./db');
 const { requireAuth, requireHR } = require('./middleware');
 
 const app = express();
-
+app.set('trust proxy', 1);
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 
