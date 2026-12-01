@@ -5,8 +5,6 @@ const app = express();
 
 app.set('trust proxy', 1);
 
-app.set('view engine', 'ejs');
-app.set('views', path.join(__dirname, 'views'));
 const session = require('express-session');
 const bcrypt = require('bcryptjs');
 const path = require('path');
